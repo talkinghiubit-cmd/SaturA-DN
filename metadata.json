@@ -1,0 +1,6 @@
+{
+  "name": "Saturn Pro Audio",
+  "description": "Professional low-latency voice recording, DeepFilterNet noise reduction, and SSL-inspired real-time DSP broadcast console.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
