@@ -31,7 +31,7 @@ function describeArc(cx: number, cy: number, radius: number, startAngle: number,
   return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${radius} ${radius} 0 ${largeArc} 0 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
 }
 
-export function PreampGainModule() {
+export function PreampGainModule({ embedded = false }: { embedded?: boolean }) {
   const { dspConfig, updateDspConfig, snapshot, resetClipCounter } = useStudio();
   const gainDb = dspConfig.inputGainDb;
   const { preamp, inputKind } = snapshot;
@@ -140,7 +140,10 @@ export function PreampGainModule() {
   const indicatorStart = polarToCartesian(34, 34, 5, angleDeg);
 
   return (
-    <div className="preamp-strip" aria-label="Preamp Input Trim and Clip Indicator">
+    <div
+      className={`preamp-strip ${embedded ? 'is-embedded' : ''}`}
+      aria-label="Preamp Input Trim and Clip Indicator"
+    >
       <div className="preamp-strip-title">PREAMP</div>
 
       <button

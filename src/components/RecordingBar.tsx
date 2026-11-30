@@ -14,6 +14,7 @@ export function RecordingBar() {
     globalState,
     lastError,
     snapshot,
+    dspConfig,
     recordingFormat,
     setRecordingFormat,
     monitorEnabled,
@@ -32,6 +33,14 @@ export function RecordingBar() {
   const isPaused = recordingState === 'PAUSED';
   const isActive = isRec || isPaused;
   const hasInput = snapshot.inputKind !== 'none';
+  const layoutLabel =
+    dspConfig.channelLayout === 'stereo'
+      ? 'STEREO'
+      : dspConfig.channelLayout === 'mono-sum'
+        ? 'MONO L+R'
+        : dspConfig.channelLayout === 'mono-left'
+          ? 'MONO L'
+          : 'MONO R';
 
   return (
     <section aria-label="Recording Transport Controls" className="transport-bar">
@@ -94,7 +103,7 @@ export function RecordingBar() {
           value={takeNameInput}
           onChange={(e) => setTakeNameInput(e.target.value)}
           className="console-input"
-          style={{ width: 168, height: 34 }}
+          style={{ width: 160, height: 34 }}
         />
 
         {lastError && (
@@ -106,20 +115,28 @@ export function RecordingBar() {
 
       <div className="transport-readouts font-mono-tech">
         <div>
-          <span className="telemetry-label" style={{ marginRight: 6 }}>Duración</span>
+          <span className="telemetry-label" style={{ marginRight: 6 }}>Route</span>
+          <span className="telemetry-value" style={{ color: 'var(--md-sys-color-accent)' }}>
+            {layoutLabel}
+            {dspConfig.phaseInvert ? ' · ø180°' : ''}
+          </span>
+        </div>
+
+        <div>
+          <span className="telemetry-label" style={{ marginRight: 6 }}>Duration</span>
           <span className="telemetry-value" data-testid="recording-duration">
             {formatElapsed(elapsedSec)}
           </span>
         </div>
 
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <span className="telemetry-label">Formato</span>
+          <span className="telemetry-label">Format</span>
           <select
             aria-label="Recording Format"
             value={recordingFormat}
             onChange={(e) => setRecordingFormat(e.target.value as ExportFormat)}
             className="console-select font-mono-tech"
-            style={{ width: 78, height: 28, fontSize: 11 }}
+            style={{ width: 76, height: 28, fontSize: 11 }}
           >
             <option value="WAV">WAV</option>
             <option value="FLAC">FLAC</option>
@@ -128,7 +145,7 @@ export function RecordingBar() {
         </label>
 
         <div>
-          <span className="telemetry-label" style={{ marginRight: 6 }}>Estado</span>
+          <span className="telemetry-label" style={{ marginRight: 6 }}>Status</span>
           <span
             className="telemetry-value"
             style={{

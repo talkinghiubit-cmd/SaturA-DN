@@ -1,38 +1,23 @@
 import { AboutDialog } from './components/AboutDialog';
-import { LeftRack } from './components/LeftRack';
-import { TelemetryBar } from './components/TelemetryBar';
-import { TopBar } from './components/TopBar';
-import { DashboardPage } from './pages/DashboardPage';
-import { ExportPage } from './pages/ExportPage';
-import { ModelsPage } from './pages/ModelsPage';
-import { RecordingPage } from './pages/RecordingPage';
-import { SessionsPage } from './pages/SessionsPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { TelemetryPage } from './pages/TelemetryPage';
+import { FixedTopBar } from './components/FixedTopBar';
+import { PlaybackEditingModePage } from './pages/PlaybackEditingModePage';
+import { RecordingModePage } from './pages/RecordingModePage';
+import { SettingsModePage } from './pages/SettingsModePage';
 import { StudioProvider, useStudio } from './stores/studioStore';
 
 function ConsoleShell() {
   const { activePage } = useStudio();
 
   return (
-    <div className="saturn-shell">
-      <TopBar />
+    <div className="proear-shell">
+      <FixedTopBar />
 
-      <div className="saturn-workspace">
-        <LeftRack />
+      <main className="proear-main" aria-label="Pro-Ear Saturn Edition Workspace">
+        {activePage === 'settings' && <SettingsModePage />}
+        {activePage === 'recording' && <RecordingModePage />}
+        {activePage === 'editing' && <PlaybackEditingModePage />}
+      </main>
 
-        <main className="saturn-main" aria-label="Primary Console Viewport">
-          {activePage === 'dashboard' && <DashboardPage />}
-          {activePage === 'recording' && <RecordingPage />}
-          {activePage === 'sessions' && <SessionsPage />}
-          {activePage === 'models' && <ModelsPage />}
-          {activePage === 'telemetry' && <TelemetryPage />}
-          {activePage === 'export' && <ExportPage />}
-          {activePage === 'settings' && <SettingsPage />}
-        </main>
-      </div>
-
-      <TelemetryBar />
       <AboutDialog />
     </div>
   );

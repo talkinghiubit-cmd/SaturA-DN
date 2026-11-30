@@ -1,12 +1,26 @@
 export const PREAMP_GAIN_MIN_DB = -12;
 export const PREAMP_GAIN_MAX_DB = 12;
 export const PREAMP_GAIN_STEP_DB = 0.5;
+export const DIGITAL_TRIM_MIN_DB = -24;
+export const DIGITAL_TRIM_MAX_DB = 24;
+export const DIGITAL_TRIM_STEP_DB = 0.5;
 export const PREAMP_CLIP_THRESHOLD_LINEAR = 0.99;
 
 export function clampPreampGainDb(db: number): number {
   if (!Number.isFinite(db)) return 0;
   const clamped = Math.max(PREAMP_GAIN_MIN_DB, Math.min(PREAMP_GAIN_MAX_DB, db));
   return Math.round(clamped * 10) / 10;
+}
+
+export function clampDigitalTrimDb(db: number): number {
+  if (!Number.isFinite(db)) return 0;
+  const clamped = Math.max(DIGITAL_TRIM_MIN_DB, Math.min(DIGITAL_TRIM_MAX_DB, db));
+  return Math.round(clamped * 10) / 10;
+}
+
+export function dbToLinearGain(db: number): number {
+  if (!Number.isFinite(db)) return 1;
+  return Math.pow(10, db / 20);
 }
 
 export function snapPreampGainDb(db: number, step = PREAMP_GAIN_STEP_DB): number {

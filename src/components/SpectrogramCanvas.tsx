@@ -16,6 +16,7 @@ precision mediump float;
 uniform sampler2D u_tex;
 uniform int u_colormap;
 uniform float u_scroll;
+uniform float u_floor_bias;
 varying vec2 v_uv;
 
 vec3 colormapInferno(float v) {
@@ -42,7 +43,8 @@ vec3 colormapViridis(float v) {
 
 void main() {
   float x = fract(v_uv.x + u_scroll);
-  float val = texture2D(u_tex, vec2(x, v_uv.y)).r;
+  float raw = texture2D(u_tex, vec2(x, v_uv.y)).r;
+  float val = clamp((raw - u_floor_bias) / max(0.25, 1.0 - u_floor_bias), 0.0, 1.0);
   vec3 color = colormapInferno(val);
   if (u_colormap == 1) color = colormapSslAmber(val);
   else if (u_colormap == 2) color = colormapArctic(val);
@@ -80,8 +82,12 @@ export function SpectrogramCanvas() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const lastFrameRef = useRef(-1);
   const [renderBackend, setRenderBackend] = useState<'WebGL' | 'Canvas2D'>('WebGL');
+  const [floorDb, setFloorDb] = useState<-90 | -80 | -70 | -60>(-80);
+  const [hoverFreqLabel, setHoverFreqLabel] = useState<string | null>(null);
   const colormapRef = useRef<ColormapType>(colormap);
   colormapRef.current = colormap;
+  const floorDbRef = useRef(floorDb);
+  floorDbRef.current = floorDb;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -111,7 +117,8 @@ export function SpectrogramCanvas() {
           const val = mags[b];
           if (val > peakDb) peakDb = val;
         }
-        const norm = Math.max(0, Math.min(1, (peakDb + 84) / 76));
+        // Encode full -96..-6 dBFS range in texture so shader u_floor_bias adjusts live without re-rendering past columns
+        const norm = Math.max(0, Math.min(1, (peakDb + 96) / 90));
         columnBuffer[y] = Math.round(norm * 255);
       }
     };
@@ -158,6 +165,7 @@ export function SpectrogramCanvas() {
         const uTex = gl.getUniformLocation(prog, 'u_tex');
         const uColormap = gl.getUniformLocation(prog, 'u_colormap');
         const uScroll = gl.getUniformLocation(prog, 'u_scroll');
+        const uFloorBias = gl.getUniformLocation(prog, 'u_floor_bias');
         gl.uniform1i(uTex, 0);
 
         const drawGl = () => {
@@ -200,8 +208,10 @@ export function SpectrogramCanvas() {
                 : colormapRef.current === 'viridis'
                   ? 3
                   : 0;
+          const floorBias = Math.max(0, Math.min(0.45, (floorDbRef.current + 96) / 90));
           gl.uniform1i(uColormap, cmapId);
           gl.uniform1f(uScroll, writeCol / TEX_W);
+          gl.uniform1f(uFloorBias, floorBias);
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
           rafId = window.requestAnimationFrame(drawGl);
         };
@@ -234,9 +244,11 @@ export function SpectrogramCanvas() {
           lastFrameRef.current = frame.counter;
           ctx.drawImage(canvas, shift, 0, width - shift, height, 0, 0, width - shift, height);
           fillColumnFromMags(frame.mags);
+          const floorBias = Math.max(0, Math.min(0.45, (floorDbRef.current + 96) / 90));
           for (let y = 0; y < height; y++) {
             const texY = Math.min(TEX_H - 1, Math.max(0, Math.round((1 - y / Math.max(1, height - 1)) * (TEX_H - 1))));
-            const norm = columnBuffer[texY] / 255;
+            const rawNorm = columnBuffer[texY] / 255;
+            const norm = Math.max(0, Math.min(1, (rawNorm - floorBias) / Math.max(0.25, 1 - floorBias)));
             const [r, g, b] = mapColor2d(norm, colormapRef.current);
             ctx.fillStyle = `rgb(${r},${g},${b})`;
             ctx.fillRect(width - shift, y, shift, 1);
@@ -251,23 +263,39 @@ export function SpectrogramCanvas() {
 
   return (
     <section aria-label="Real-Time Logarithmic Spectrogram" className="console-panel spectrogram-panel">
-      <div className="panel-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+      <div className="panel-header" style={{ padding: '7px 10px', gap: '6px 8px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <h2 className="panel-title">Spectrogram</h2>
-          <span className="panel-meta font-mono-tech">
+          <span className="panel-meta font-mono-tech" style={{ fontSize: 10.5 }}>
             20 Hz – 20 kHz Log · {renderBackend}
           </span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--md-sys-color-on-surface-variant)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10.5, color: 'var(--md-sys-color-on-surface-variant)' }}>
+            <span>Floor</span>
+            <select
+              aria-label="Spectrogram Floor dB"
+              value={floorDb}
+              onChange={(e) => setFloorDb(Number(e.target.value) as -90 | -80 | -70 | -60)}
+              className="console-select font-mono-tech"
+              style={{ width: 64, height: 24, fontSize: 10, padding: '0 4px' }}
+            >
+              <option value={-90}>-90dB</option>
+              <option value={-80}>-80dB</option>
+              <option value={-70}>-70dB</option>
+              <option value={-60}>-60dB</option>
+            </select>
+          </label>
+
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10.5, color: 'var(--md-sys-color-on-surface-variant)' }}>
             <span>FFT</span>
             <select
               aria-label="Spectrogram FFT size"
               value={fftSize}
               onChange={(e) => setFftSize(Number(e.target.value))}
               className="console-select font-mono-tech"
-              style={{ width: 78, height: 28, fontSize: 11 }}
+              style={{ width: 64, height: 24, fontSize: 10, padding: '0 4px' }}
             >
               <option value={512}>512</option>
               <option value={1024}>1024</option>
@@ -276,14 +304,14 @@ export function SpectrogramCanvas() {
             </select>
           </label>
 
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--md-sys-color-on-surface-variant)' }}>
-            <span>Colormap</span>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10.5, color: 'var(--md-sys-color-on-surface-variant)' }}>
+            <span>Map</span>
             <select
               aria-label="Spectrogram Colormap"
               value={colormap}
               onChange={(e) => setColormap(e.target.value as ColormapType)}
               className="console-select"
-              style={{ width: 104, height: 28, fontSize: 11 }}
+              style={{ width: 84, height: 24, fontSize: 10, padding: '0 4px' }}
             >
               <option value="inferno">Inferno</option>
               <option value="ssl-amber">SSL Amber</option>
@@ -294,7 +322,7 @@ export function SpectrogramCanvas() {
         </div>
       </div>
 
-      <div className="spectrogram-well">
+      <div className="spectrogram-well" style={{ position: 'relative' }}>
         <div className="freq-axis font-mono-tech">
           <span>20k</span>
           <span>5k</span>
@@ -305,8 +333,36 @@ export function SpectrogramCanvas() {
         <canvas
           ref={canvasRef}
           data-testid="spectrogram-canvas"
-          style={{ flex: 1, height: '100%', display: 'block' }}
+          style={{ flex: 1, height: '100%', display: 'block', cursor: 'crosshair' }}
+          onMouseMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const ratioY = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / Math.max(1, rect.height)));
+            const logMin = Math.log10(20);
+            const logMax = Math.log10(Math.min(20000, sampleRate / 2));
+            const hz = Math.pow(10, logMin + ratioY * (logMax - logMin));
+            setHoverFreqLabel(hz >= 1000 ? `${(hz / 1000).toFixed(2)} kHz` : `${Math.round(hz)} Hz`);
+          }}
+          onMouseLeave={() => setHoverFreqLabel(null)}
         />
+        {hoverFreqLabel && (
+          <div
+            className="font-mono-tech"
+            style={{
+              position: 'absolute',
+              top: 6,
+              right: 8,
+              padding: '2px 7px',
+              borderRadius: 4,
+              border: '1px solid rgba(168, 199, 250, 0.4)',
+              background: 'rgba(11, 12, 13, 0.88)',
+              color: '#E6E8EB',
+              fontSize: 10,
+              pointerEvents: 'none',
+            }}
+          >
+            {hoverFreqLabel}
+          </div>
+        )}
       </div>
     </section>
   );

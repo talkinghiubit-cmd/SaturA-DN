@@ -16,9 +16,14 @@ export function AboutDialog() {
         onClick={(e) => e.stopPropagation()}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <h2 id="about-title" style={{ margin: 0, fontSize: 17, fontWeight: 600 }}>
-            Saturn Pro Audio
-          </h2>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+            <h2 id="about-title" style={{ margin: 0, fontSize: 17, fontWeight: 600 }}>
+              Pro-Ear Saturn Edition
+            </h2>
+            <span className="font-mono-tech" style={{ fontSize: 11, fontWeight: 600, color: 'var(--md-sys-color-accent)' }}>
+              v1.0.1
+            </span>
+          </div>
           <button
             type="button"
             aria-label="Close About dialog"
@@ -31,23 +36,23 @@ export function AboutDialog() {
         </div>
 
         <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55, color: 'var(--md-sys-color-on-surface-variant)' }}>
-          Real-time Web Audio voice recording and DSP broadcast console. Captures live MediaDevices hardware input or
-          decoded audio files through a Float32 ring buffer and modular HPF, VAD, Spectral Noise Suppression, AGC, and
-          True-Peak Limiter pipeline with IndexedDB session persistence and WAV/FLAC/Opus export.
+          Pro-Ear Saturn Edition separates ultra-fast raw .WAV capture from full post-capture audio editing and
+          10-stage SSL restoration. Record pristine uncompressed audio with an SSL/AVID-style vertical channel fader
+          and trim, then import, crop, normalize, process, and export in Playback &amp; Editing mode.
         </p>
 
         <div className="rack-grid-2 font-mono-tech" style={{ fontSize: 12 }}>
           <div className="rack-readout-box">
-            <span className="rack-field-label">Capture API</span>
-            <span>Web Audio Float32</span>
+            <span className="rack-field-label">Edition</span>
+            <span>v1.0.1 Saturn</span>
           </div>
           <div className="rack-readout-box">
-            <span className="rack-field-label">DSP Pipeline</span>
-            <span>6-Stage Modular</span>
+            <span className="rack-field-label">Capture Path</span>
+            <span>Raw Direct .WAV</span>
           </div>
           <div className="rack-readout-box">
-            <span className="rack-field-label">Storage</span>
-            <span>IndexedDB PCM</span>
+            <span className="rack-field-label">Editing Engine</span>
+            <span>Trim · Norm · 10-Stage SSL</span>
           </div>
           <div className="rack-readout-box">
             <span className="rack-field-label">Export Codecs</span>
@@ -56,7 +61,9 @@ export function AboutDialog() {
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <md-filled-button onClick={() => setAboutOpen(false)}>Close</md-filled-button>
+          <button type="button" onClick={() => setAboutOpen(false)} className="transport-btn is-primary">
+            Close
+          </button>
         </div>
       </div>
     </div>

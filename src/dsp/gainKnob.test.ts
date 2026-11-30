@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  clampDigitalTrimDb,
   clampPreampGainDb,
+  dbToLinearGain,
   dragDeltaToGainDb,
   evaluatePreDspClip,
   gainDbToAngleDeg,
@@ -15,6 +17,17 @@ test('gainDbToAngleDeg maps [-12, 0, +12] dB cleanly to [-135, 0, +135] deg', ()
   assert.equal(gainDbToAngleDeg(12), 135);
   assert.equal(gainDbToAngleDeg(99), 135);
   assert.equal(gainDbToAngleDeg(-99), -135);
+});
+
+test('clampDigitalTrimDb enforces [-24, +24] dB bounds and dbToLinearGain scales accurately', () => {
+  assert.equal(clampDigitalTrimDb(-24), -24);
+  assert.equal(clampDigitalTrimDb(24), 24);
+  assert.equal(clampDigitalTrimDb(-36), -24);
+  assert.equal(clampDigitalTrimDb(36), 24);
+  assert.equal(clampDigitalTrimDb(Number.NaN), 0);
+  assert.ok(Math.abs(dbToLinearGain(24) - Math.pow(10, 24 / 20)) < 1e-6);
+  assert.ok(Math.abs(dbToLinearGain(-24) - Math.pow(10, -24 / 20)) < 1e-6);
+  assert.equal(dbToLinearGain(0), 1);
 });
 
 test('dragDeltaToGainDb and stepPreampGainDb handle coarse, fine, and clamped adjustments', () => {

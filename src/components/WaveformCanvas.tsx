@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import { useStudio } from '../stores/studioStore';
 
@@ -18,11 +18,14 @@ export function WaveformCanvas() {
     dspConfig,
     resolvedTheme,
     snapshot,
+    playingSessionId,
   } = useStudio();
 
   const sampleRate = snapshot.actualSampleRate;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const peakHoldEnvelopeRef = useRef<Float32Array>(new Float32Array(1024));
+  const [stereoSplit, setStereoSplit] = useState(false);
+  const hoverRef = useRef<{ x: number; y: number; active: boolean }>({ x: 0, y: 0, active: false });
 
   useEffect(() => {
     let rafId = 0;
@@ -169,17 +172,62 @@ export function WaveformCanvas() {
             ctx.stroke();
           }
 
-          // Primary Oscilloscope Processed Trace
-          ctx.strokeStyle = '#A8C7FA';
-          ctx.lineWidth = 1.75;
-          ctx.beginPath();
-          for (let x = 0; x < width; x++) {
-            const idx = Math.floor((x / width) * proc.length);
-            const y = height / 2 - proc[idx] * (height * 0.43);
-            if (x === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
+          // Primary Oscilloscope Processed Trace (Mono Sum or Split Stereo L / R)
+          if (stereoSplit) {
+            const left = engine.readOrderedHistory(engine.waveformHistoryProcL, windowSamples);
+            const right = engine.readOrderedHistory(engine.waveformHistoryProcR, windowSamples);
+            const upperMid = height * 0.27;
+            const lowerMid = height * 0.73;
+            const halfSpan = height * 0.21;
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, upperMid);
+            ctx.lineTo(width, upperMid);
+            ctx.moveTo(0, lowerMid);
+            ctx.lineTo(width, lowerMid);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#7FCFFF';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            for (let x = 0; x < width; x++) {
+              const idx = Math.floor((x / width) * left.length);
+              const y = upperMid - left[idx] * halfSpan;
+              if (x === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            ctx.strokeStyle = '#00C853';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            for (let x = 0; x < width; x++) {
+              const idx = Math.floor((x / width) * right.length);
+              const y = lowerMid - right[idx] * halfSpan;
+              if (x === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            ctx.fillStyle = '#7FCFFF';
+            ctx.font = '9px "IBM Plex Mono", monospace';
+            ctx.fillText('L', width - 16, upperMid - halfSpan + 10);
+            ctx.fillStyle = '#00C853';
+            ctx.fillText('R', width - 16, lowerMid - halfSpan + 10);
+          } else {
+            ctx.strokeStyle = '#A8C7FA';
+            ctx.lineWidth = 1.75;
+            ctx.beginPath();
+            for (let x = 0; x < width; x++) {
+              const idx = Math.floor((x / width) * proc.length);
+              const y = height / 2 - proc[idx] * (height * 0.43);
+              if (x === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
           }
-          ctx.stroke();
 
           // Amplitude + Time scale annotations
           ctx.fillStyle = '#9AA0A6';
@@ -192,6 +240,42 @@ export function WaveformCanvas() {
           for (let d = 1; d < divisions; d += 2) {
             const msLabel = `${Math.round((d * timeScaleMs) / waveformZoom)}ms`;
             ctx.fillText(msLabel, d * vStep + 4, height - 6);
+          }
+
+          // Interactive cursor crosshair + ms / dBFS readout
+          if (hoverRef.current.active) {
+            const hx = Math.max(0, Math.min(width, hoverRef.current.x));
+            const hy = Math.max(0, Math.min(height, hoverRef.current.y));
+            const msOffset = ((hx / width - 1) * totalWindowMs).toFixed(1);
+            const normAmp = stereoSplit
+              ? hy < height / 2
+                ? Math.abs((height * 0.27 - hy) / (height * 0.21))
+                : Math.abs((height * 0.73 - hy) / (height * 0.21))
+              : Math.abs((height / 2 - hy) / (height * 0.43));
+            const cursorDbfs = normAmp > 1e-4 ? 20 * Math.log10(Math.min(1, normAmp)) : -80;
+
+            ctx.strokeStyle = 'rgba(230, 232, 235, 0.32)';
+            ctx.setLineDash([3, 3]);
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(hx, 0);
+            ctx.lineTo(hx, height);
+            ctx.moveTo(0, hy);
+            ctx.lineTo(width, hy);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            const readout = `${msOffset}ms · ${cursorDbfs.toFixed(1)} dBFS`;
+            ctx.font = '10px "IBM Plex Mono", monospace';
+            const tw = ctx.measureText(readout).width + 12;
+            const bx = hx + tw + 10 < width ? hx + 6 : Math.max(6, hx - tw - 6);
+            const by = hy > 26 ? hy - 22 : hy + 6;
+            ctx.fillStyle = 'rgba(11, 12, 13, 0.9)';
+            ctx.strokeStyle = 'rgba(168, 199, 250, 0.45)';
+            ctx.fillRect(bx, by, tw, 18);
+            ctx.strokeRect(bx, by, tw, 18);
+            ctx.fillStyle = '#E6E8EB';
+            ctx.fillText(readout, bx + 6, by + 12);
           }
 
           ctx.restore();
@@ -210,6 +294,7 @@ export function WaveformCanvas() {
     sampleRate,
     showInvertedOverlay,
     showRawOverlay,
+    stereoSplit,
     timeScaleMs,
     waveformZoom,
   ]);
@@ -221,21 +306,21 @@ export function WaveformCanvas() {
 
   return (
     <section aria-label="Live Waveform Monitor" className="console-panel waveform-panel">
-      <div className="panel-header" style={{ padding: '8px 12px', gap: 8 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+      <div className="panel-header" style={{ padding: '7px 10px', gap: '6px 8px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
           <h2 className="panel-title">Waveform</h2>
-          <span className="panel-meta font-mono-tech" style={{ whiteSpace: 'nowrap' }}>
-            RMS {snapshot.meters.outputDb.toFixed(1)} · Peak {snapshot.meters.outputPeakDb.toFixed(1)} dBFS
+          <span className="panel-meta font-mono-tech" style={{ whiteSpace: 'nowrap', fontSize: 10.5 }}>
+            RMS {snapshot.meters.outputDb.toFixed(1)} · PK {snapshot.meters.outputPeakDb.toFixed(1)} dBFS
           </span>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0, flexWrap: 'wrap' }}>
           <select
             aria-label="Waveform time scale"
             value={timeScaleMs}
             onChange={(e) => setTimeScaleMs(Number(e.target.value))}
             className="console-select font-mono-tech"
-            style={{ width: 92, height: 26, fontSize: 11, padding: '0 6px' }}
+            style={{ width: 78, height: 24, fontSize: 10, padding: '0 6px' }}
           >
             <option value={5}>5ms/div</option>
             <option value={10}>10ms/div</option>
@@ -247,7 +332,7 @@ export function WaveformCanvas() {
             type="button"
             onClick={() => setShowRawOverlay(!showRawOverlay)}
             className={`transport-btn ${showRawOverlay ? 'is-warning' : ''}`}
-            style={{ height: 26, padding: '0 8px', fontSize: 11 }}
+            style={{ height: 24, padding: '0 6px', fontSize: 10 }}
           >
             RAW
           </button>
@@ -258,7 +343,7 @@ export function WaveformCanvas() {
             aria-pressed={showInvertedOverlay}
             onClick={() => setShowInvertedOverlay(!showInvertedOverlay)}
             className={`transport-btn ${showInvertedOverlay ? 'is-invert' : ''}`}
-            style={{ height: 26, padding: '0 8px', fontSize: 11 }}
+            style={{ height: 24, padding: '0 6px', fontSize: 10 }}
             title="Show/hide phase-inverted background cancellation waveform (-1.0x)"
           >
             INV
@@ -266,9 +351,20 @@ export function WaveformCanvas() {
 
           <button
             type="button"
+            aria-label="Toggle Stereo L/R Split Trace"
+            aria-pressed={stereoSplit}
+            onClick={() => setStereoSplit((s) => !s)}
+            className={`transport-btn ${stereoSplit ? 'is-active' : ''}`}
+            style={{ height: 24, padding: '0 6px', fontSize: 10 }}
+          >
+            L/R
+          </button>
+
+          <button
+            type="button"
             onClick={() => setPeakHoldEnabled(!peakHoldEnabled)}
             className={`transport-btn ${peakHoldEnabled ? 'is-active' : ''}`}
-            style={{ height: 26, padding: '0 8px', fontSize: 11 }}
+            style={{ height: 24, padding: '0 6px', fontSize: 10 }}
           >
             Peak Hold
           </button>
@@ -278,9 +374,9 @@ export function WaveformCanvas() {
             onClick={handleResetPeaks}
             aria-label="Reset Peak Hold"
             className="transport-btn"
-            style={{ height: 26, padding: '0 8px', fontSize: 11 }}
+            style={{ height: 24, padding: '0 6px', fontSize: 10 }}
           >
-            <RotateCcw size={11} />
+            <RotateCcw size={10} />
             <span>Reset</span>
           </button>
 
@@ -288,9 +384,9 @@ export function WaveformCanvas() {
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: 3,
-              height: 26,
-              padding: '0 5px',
+              gap: 2,
+              height: 24,
+              padding: '0 4px',
               border: '1px solid var(--md-sys-color-outline)',
               borderRadius: 6,
               background: 'var(--md-sys-color-surface-container)',
@@ -302,9 +398,9 @@ export function WaveformCanvas() {
               onClick={() => setWaveformZoom(Math.max(0.5, Number((waveformZoom - 0.5).toFixed(1))))}
               style={{ border: 0, background: 'transparent', color: 'inherit', cursor: 'pointer', display: 'flex' }}
             >
-              <ZoomOut size={13} />
+              <ZoomOut size={12} />
             </button>
-            <span className="font-mono-tech" style={{ fontSize: 11, width: 34, textAlign: 'center' }}>
+            <span className="font-mono-tech" style={{ fontSize: 10, width: 30, textAlign: 'center' }}>
               {waveformZoom.toFixed(1)}x
             </span>
             <button
@@ -313,7 +409,7 @@ export function WaveformCanvas() {
               onClick={() => setWaveformZoom(Math.min(4.0, Number((waveformZoom + 0.5).toFixed(1))))}
               style={{ border: 0, background: 'transparent', color: 'inherit', cursor: 'pointer', display: 'flex' }}
             >
-              <ZoomIn size={13} />
+              <ZoomIn size={12} />
             </button>
           </div>
         </div>
@@ -323,9 +419,16 @@ export function WaveformCanvas() {
         <canvas
           ref={canvasRef}
           data-testid="live-waveform-canvas"
-          style={{ width: '100%', height: '100%', display: 'block' }}
+          style={{ width: '100%', height: '100%', display: 'block', cursor: 'crosshair' }}
+          onMouseMove={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            hoverRef.current = { x: e.clientX - r.left, y: e.clientY - r.top, active: true };
+          }}
+          onMouseLeave={() => {
+            hoverRef.current.active = false;
+          }}
         />
-        {snapshot.inputKind === 'none' && (
+        {snapshot.inputKind === 'none' && playingSessionId === null && (
           <div
             style={{
               position: 'absolute',
@@ -333,6 +436,7 @@ export function WaveformCanvas() {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
+              padding: '0 14px',
               pointerEvents: 'none',
             }}
           >
@@ -343,6 +447,7 @@ export function WaveformCanvas() {
                 border: '1px solid rgba(168, 199, 250, 0.2)',
                 background: resolvedTheme === 'light' ? 'rgba(241, 243, 244, 0.92)' : 'rgba(14, 15, 17, 0.92)',
                 fontSize: 12,
+                textAlign: 'center',
                 color: resolvedTheme === 'light' ? '#444746' : '#C4C7C5',
               }}
             >
